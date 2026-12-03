@@ -94,7 +94,7 @@ function foodWeek() {
   }
   const a = C.nutritionAverage(S, to);
   const avg = a.kcal != null ? `Avg <b class="num">${fmtN(a.kcal)}</b> kcal from ${a.complete > a.kcalN ? `${a.kcalN} of ${plural(a.complete, 'complete day')} (the others have no data)` : plural(a.kcalN, 'complete day')}${a.protein != null ? ` · <b class="num">${fmtN(a.protein)}</b> g protein (${a.proteinN} ${a.proteinN === 1 ? 'day' : 'days'})` : ''}` : 'Tick ✓ on days you logged fully to see an average.';
-  return `<div class="card food7"><div class="row" style="justify-content:space-between"><b>Food · last 7 days</b><span class="sub">kcal · protein · ✓ complete</span></div>${rows.join('')}<p class="sub" style="margin:8px 0 0">${avg}</p></div>`;
+  return `<div class="card food7"><div class="row" style="justify-content:space-between"><b>Food · 7 days</b><span class="sub">kcal · protein · ✓ = complete</span></div>${rows.join('')}<p class="sub" style="margin:8px 0 0">${avg}</p></div>`;
 }
 async function pasteFood() {
   let text = '';
@@ -184,7 +184,7 @@ function viewProgress() {
   if (pview === 'sessions') {
     if (!S.sessions.length) return h + `<p class="sub">No completed sessions yet.</p>`;
     const d30 = C.today(new Date(Date.now() - 30 * 864e5));
-    h += `<p class="sub">${S.sessions.length} sessions · ${S.sessions.filter(s => s.date >= d30).length} in the last 30 days</p>`;
+    h += `<p class="sub">${plural(S.sessions.length, 'session')} · ${S.sessions.filter(s => s.date >= d30).length} in the last 30 days</p>`;
     h += S.sessions.slice().reverse().map(s => {
       const o = openSession === s.id;
       let x = `<button class="li" data-act="session" data-id="${s.id}" aria-expanded="${o}" style="${o ? 'border-radius:12px 12px 0 0;margin-bottom:0' : ''}"><span class="t"><b>${esc(s.routine)}</b> · ${fmtDate(s.date)}<br><span class="sub">${plural(s.items.length, 'exercise')} · ${plural(s.items.reduce((a, i) => a + i.sets.length, 0), 'set')}${s.source === 'lift-log' ? ' · from Lift Log' : ''}</span></span><span class="chev">${o ? '▾' : '›'}</span></button>`;
