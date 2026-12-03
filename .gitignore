@@ -1,0 +1,4 @@
+reference/
+.claude/
+gym-hq-backup-*.json
+lift-log-export-*.json
