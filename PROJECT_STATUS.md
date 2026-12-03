@@ -34,3 +34,4 @@ In the browser's localStorage under key `gymhq.v1`, **on that device, for that e
 ## Next milestone
 1. Done: hosted free on GitHub Pages with offline caching (`sw.js`).
 2. Next: feature 2: Cal AI nutrition data via Apple Health. Feature 3: PT agent.
+- When you change app files, bump `?v=N` in index.html and `CACHE` in sw.js so phones get the new version.
