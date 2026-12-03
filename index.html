@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gym HQ">
+<meta name="theme-color" content="#1b1d20">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Gym HQ</title>
+<link rel="stylesheet" href="style.css?v=6">
+</head>
+<body>
+<main id="view" class="wrap" aria-live="polite"></main>
+<nav class="tabs" aria-label="Sections">
+  <button data-tab="today">Today</button>
+  <button data-tab="train">Train</button>
+  <button data-tab="progress">Progress</button>
+</nav>
+<div id="sheet" class="sheet" hidden></div>
+<div id="toast" class="toast" role="status" hidden></div>
+<input type="file" id="file" accept=".json,.txt,.csv,application/json,text/plain" hidden>
+<script src="core.js?v=6"></script>
+<script src="app.js?v=6"></script>
+</body>
+</html>
