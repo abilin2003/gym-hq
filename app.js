@@ -50,7 +50,7 @@ function viewToday() {
     h += `<div class="card"><p class="sub">Workout in progress · started ${a.date === C.today() ? new Date(a.startedAt).toTimeString().slice(0, 5) : fmtDate(a.date)}</p>
       <h2 style="font-size:30px;margin:4px 0">${esc(a.routine)}</h2><p class="sub">${n.sets} sets logged · ${n.ex} of ${a.items.length} exercises</p>
       <button class="btn primary big" data-act="tab" data-tab="train" style="margin-top:12px">Resume workout</button></div>`;
-    return h + lastSessionCard();
+    return h + foodCard() + lastSessionCard();
   }
   if (!S.routines.length) {
     return h + `<div class="card"><h2>Bring in your Lift Log history</h2><p class="sub">Import the .json export from Lift Log (Edit tab → Export). Your past sessions, exercises and Push/Pull/Legs routines come across unchanged.</p>
@@ -63,11 +63,70 @@ function viewToday() {
     <p class="sub">${plural(nx.ex.length, 'exercise')} · last ${nx.name} ${ld ? ago(ld) : 'never'}</p>
     <button class="btn primary big" data-act="start" data-id="${nx.id}" style="margin-top:12px">Start ${esc(nx.name)}</button></div>
     <h3>Plans changed? Pick another</h3><div class="pick">${S.routines.map(r => routineBtn(r, r.id === nx.id)).join('')}</div>`;
-  return h + lastSessionCard();
+  return h + foodCard() + lastSessionCard();
 }
 function lastSessionCard() {
   const s = S.sessions[S.sessions.length - 1]; if (!s) return '';
   return `<h3>Last session</h3><button class="li" data-act="gosession" data-id="${s.id}"><span class="t"><b>${esc(s.routine)}</b> · ${fmtDate(s.date)}<br><span class="sub">${plural(s.items.length, 'exercise')} · ${plural(s.items.reduce((a, i) => a + i.sets.length, 0), 'set')}</span></span><span class="chev">›</span></button>`;
+}
+
+
+/* ---------------- food (milestone 2) ---------------- */
+const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const fmtN = n => Math.round(n).toLocaleString('en');
+const dayLabel = d => { const [y, m, dd] = d.split('-').map(Number); return `${WD[new Date(y, m - 1, dd).getDay()]} ${dd}`; };
+const agoTime = iso => { const m = Math.round((Date.now() - new Date(iso)) / 6e4); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : fmtDate(C.today(new Date(iso))) + ' ' + new Date(iso).toTimeString().slice(0, 5); };
+let pendingFood = null;
+function foodCard() {
+  const N = S.nutrition, d = C.today(), t = C.dayTotal(S, d), done = !!N.complete[d], li = N.lastImport;
+  const main = t && t.kcal != null ? `<span class="foodn num">${fmtN(t.kcal)}</span> kcal` : `<span class="muted">No food logged yet today</span>`;
+  const prot = t && t.protein != null ? `<div class="sub" style="margin-top:2px"><b class="num" style="color:var(--ink);font-size:20px">${fmtN(t.protein)} g</b> protein</div>` : (t && t.kcal != null ? `<div class="sub">Protein not in Apple Health data</div>` : '');
+  return `<h3>Food today</h3><div class="card"><div>${main}</div>${prot}
+    <p class="sub" style="margin-top:6px">${li ? 'Last imported ' + agoTime(li.at) : 'Not imported yet. Run the “Gym HQ Food” Shortcut, then tap Paste.'}</p>
+    <div class="row" style="margin-top:10px"><button class="btn grow" data-act="paste">Paste from Shortcut</button><button class="btn${done ? ' primary' : ' ghost'}" data-act="fdone" data-d="${d}" aria-pressed="${done}">${done ? '✓ Complete' : 'Mark complete'}</button></div></div>`;
+}
+function foodWeek() {
+  const to = C.today(), N = S.nutrition, rows = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = C.addDays(to, -i), t = C.dayTotal(S, d), done = !!N.complete[d];
+    const wk = S.sessions.filter(s => s.date === d).map(s => s.routine).join(', ');
+    rows.push(`<div class="fd"><span>${dayLabel(d)}</span><span class="num">${t && t.kcal != null ? fmtN(t.kcal) : '<small class="muted">not logged</small>'}</span><span class="num muted">${t && t.protein != null ? fmtN(t.protein) + 'g' : ''}</span><span class="fdw">${wk ? `<span class="chip">${esc(wk)}</span>` : ''}</span><button class="ck${done ? ' on' : ''}" data-act="fdone" data-d="${d}" aria-pressed="${done}" aria-label="${done ? 'Unmark' : 'Mark'} ${d} complete">✓</button></div>`);
+  }
+  const a = C.nutritionAverage(S, to);
+  const avg = a.kcal != null ? `Avg <b class="num">${fmtN(a.kcal)}</b> kcal from ${a.complete > a.kcalN ? `${a.kcalN} of ${plural(a.complete, 'complete day')} (the others have no data)` : plural(a.kcalN, 'complete day')}${a.protein != null ? ` · <b class="num">${fmtN(a.protein)}</b> g protein (${a.proteinN} ${a.proteinN === 1 ? 'day' : 'days'})` : ''}` : 'Tick ✓ on days you logged fully to see an average.';
+  return `<div class="card food7"><div class="row" style="justify-content:space-between"><b>Food · last 7 days</b><span class="sub">kcal · protein · ✓ complete</span></div>${rows.join('')}<p class="sub" style="margin:8px 0 0">${avg}</p></div>`;
+}
+async function pasteFood() {
+  let text = '';
+  try { text = await navigator.clipboard.readText(); } catch (e) { }
+  if (text && /gymhq-nutrition|;\s*\d{4}-\d{2}-\d{2}/i.test(text)) return importText(text);
+  const sh = $('#sheet'); sheetEx = null;
+  sh.innerHTML = `<header><button class="back" data-act="closesheet" aria-label="Back">‹</button><h2 class="grow">Paste food data</h2></header><div class="wrap">
+    <p class="sub">${text ? 'The clipboard doesn’t look like Gym HQ food data.' : 'Couldn’t read the clipboard.'} Run the “Gym HQ Food” Shortcut, then long-press below and choose Paste.</p>
+    <textarea id="pastebox" style="min-height:160px" placeholder="gymhq-nutrition v1;…"></textarea>
+    <button class="btn primary big" data-act="pastego" style="margin-top:12px">Preview</button></div>`;
+  sh.hidden = false;
+}
+function showFoodPreview(p) {
+  pendingFood = p; sheetEx = null;
+  const rows = C.previewNutrition(S, p);
+  const has = k => rows.some(r => r.next && r.next[k] != null);
+  const v = (t, k, u = '') => t && t[k] != null ? fmtN(t[k]) + u : '<span class="muted">–</span>';
+  const lab = r => ({ new: 'new', same: 'no change', none: 'not logged', updated: `updated (was ${r.prev && r.prev.kcal != null ? fmtN(r.prev.kcal) : '?'})`, cleared: `cleared (was ${r.prev && r.prev.kcal != null ? fmtN(r.prev.kcal) : '?'})` }[r.status]);
+  const warn = [];
+  if (!p.count) warn.push('No food entries found in this period.');
+  for (const [k, n] of [['protein', 'Protein'], ['carbs', 'Carbs'], ['fat', 'Fat']]) if (p.count && !has(k)) warn.push(`${n} isn’t in this data, so it will show as unknown.`);
+  if (p.sources.length > 1) warn.push(`Several sources (${p.sources.map(esc).join(', ')}) are added together. If one app copies another, filter the Shortcut to Cal AI.`);
+  if (p.skipped) warn.push(`${plural(p.skipped, 'line')} couldn’t be read and ${p.skipped === 1 ? 'was' : 'were'} ignored.`);
+  if (!p.hasHeader) warn.push('No header line: only dates that have entries will be replaced.');
+  const sh = $('#sheet');
+  sh.innerHTML = `<header><button class="back" data-act="closesheet" aria-label="Cancel">‹</button><div class="grow"><h2>Check food import</h2><span class="sub">${esc(p.sources.join(', ') || 'No source')} · ${fmtDate(p.from)} – ${fmtDate(p.to)}</span></div></header><div class="wrap">
+    ${warn.map(w => `<p class="chip warn" style="display:block;padding:8px 12px;margin:6px 0">${w}</p>`).join('')}
+    <div class="card" style="padding:8px 12px"><div class="fp sub"><span>Day</span><span>kcal</span><span>P</span><span>C</span><span>F</span></div>
+    ${rows.map(r => `<div class="fp"><span>${dayLabel(r.date)}</span><span class="num">${v(r.next, 'kcal')}</span><span class="num">${v(r.next, 'protein')}</span><span class="num">${v(r.next, 'carbs')}</span><span class="num">${v(r.next, 'fat')}</span><small class="fps${r.status === 'same' || r.status === 'none' ? ' muted' : ''}">${lab(r)}</small></div>`).join('')}</div>
+    <p class="sub">Saving replaces ${esc(p.sources.join(', ') || 'these')} totals for these ${p.dates.length} days. Workouts and ✓ marks stay as they are. “–” means unknown, not zero.</p>
+    <div class="row" style="margin-top:12px"><button class="btn ghost grow" data-act="closesheet">Cancel</button><button class="btn primary grow" data-act="savefood">Save</button></div></div>`;
+  sh.hidden = false; sh.scrollTop = 0;
 }
 
 function viewTrain() {
@@ -121,7 +180,7 @@ function exCard(it) {
 }
 
 function viewProgress() {
-  let h = `<h1>Progress</h1><div class="seg" role="group"><button data-act="pview" data-v="sessions" aria-pressed="${pview === 'sessions'}">Sessions</button><button data-act="pview" data-v="exercises" aria-pressed="${pview === 'exercises'}">Exercises</button><button data-act="pview" data-v="data" aria-pressed="${pview === 'data'}">Backup</button></div>`;
+  let h = `<h1>Progress</h1>${foodWeek()}<div class="seg" role="group"><button data-act="pview" data-v="sessions" aria-pressed="${pview === 'sessions'}">Sessions</button><button data-act="pview" data-v="exercises" aria-pressed="${pview === 'exercises'}">Exercises</button><button data-act="pview" data-v="data" aria-pressed="${pview === 'data'}">Backup</button></div>`;
   if (pview === 'sessions') {
     if (!S.sessions.length) return h + `<p class="sub">No completed sessions yet.</p>`;
     const d30 = C.today(new Date(Date.now() - 30 * 864e5));
@@ -142,10 +201,10 @@ function viewProgress() {
     }
     return h + (used.size ? '' : '<p class="sub">No history yet.</p>');
   }
-  return h + `<div class="card"><h2>Back up</h2><p class="sub">Saves everything (sessions, exercises, routines, settings, any unfinished workout) as one .json file. Keep a copy in iCloud Drive or Files after each week.</p>
+  return h + `<div class="card"><h2>Back up</h2><p class="sub">Saves everything (sessions, exercises, routines, settings, any unfinished workout, food totals and ✓ marks) as one .json file. Keep a copy in iCloud Drive or Files after each week.</p>
       <button class="btn primary big" data-act="export" style="margin-top:12px">Export backup</button>
       <p class="sub" style="margin-top:8px">${S.lastBackup ? 'Last export: ' + fmtDate(S.lastBackup.slice(0, 10)) : 'Not exported yet.'}</p></div>
-    <div class="card"><h2>Restore or import</h2><p class="sub">A Gym HQ backup <b>replaces</b> all data here (the current data is kept aside once, in case). A Lift Log export is <b>merged</b>: only dates you don't already have are added.</p>
+    <div class="card"><h2>Restore or import</h2><p class="sub">A Gym HQ backup <b>replaces</b> all data here (the current data is kept aside once, in case). A Lift Log export is <b>merged</b>: only dates you don't already have are added. A food file from the Shortcut is previewed first, then replaces that source's totals for its dates.</p>
       <button class="btn big" data-act="import" style="margin-top:12px">Choose file…</button></div>
     <p class="sub">Records live in this browser's storage on this device (${S.sessions.length} sessions${S.savedAt ? ', last saved ' + new Date(S.savedAt).toLocaleString() : ''}).</p>`;
 }
@@ -194,9 +253,13 @@ async function act(a, el, e) {
     case 'gosession': tab = 'progress'; pview = 'sessions'; openSession = id; break;
     case 'delsession': if (!(await ask('Delete this session from your records? Export a backup first if unsure.', 'Delete', true))) return; C.deleteSession(S, id); break;
     case 'exsheet': sheetEx = id; renderSheet(); $('#sheet').scrollTop = 0; return;
-    case 'closesheet': sheetEx = null; $('#sheet').hidden = true; break;
+    case 'closesheet': sheetEx = null; pendingFood = null; $('#sheet').hidden = true; break;
     case 'export': return exportBackup();
     case 'import': $('#file').value = ''; $('#file').click(); return;
+    case 'paste': return pasteFood();
+    case 'pastego': return importText($('#pastebox').value);
+    case 'savefood': { if (!pendingFood) return; C.applyNutrition(S, pendingFood); const n = pendingFood.dates.length; pendingFood = null; $('#sheet').hidden = true; toast(`Food saved for ${n} days`); break; }
+    case 'fdone': C.toggleComplete(S, el.dataset.d); break;
     case 'importref': return importText(await (await fetch(REF)).text());
     default: return;
   }
@@ -234,6 +297,7 @@ async function exportBackup() {
 }
 async function importText(text) {
   let p; try { p = C.parseImport(text); } catch (err) { toast(err.message, 4000); return; }
+  if (p.kind === 'nutrition') return showFoodPreview(p.data);
   if (p.kind === 'backup') {
     if (!(await ask(`Replace everything on this device (${S.sessions.length} sessions) with this backup (${p.data.sessions.length} sessions)?`, 'Replace', true))) return;
     localStorage.setItem('gymhq.beforeRestore', JSON.stringify(S));

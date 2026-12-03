@@ -12,7 +12,8 @@
   const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : 0; };
   const fmtW = w => (Math.round(w * 100) / 100).toString();
 
-  function empty() { return { v: VERSION, exercises: {}, routines: [], sessions: [], active: null }; }
+  function empty() { return { v: VERSION, exercises: {}, routines: [], sessions: [], active: null, nutrition: emptyNutrition() }; }
+  const emptyNutrition = () => ({ days: {}, complete: {}, lastImport: null });
 
   /* ---------- load conventions ----------
      machine  : weight as shown on the machine / cable stack / total
@@ -186,16 +187,121 @@
   function discard(S) { S.active = null; }
   function deleteSession(S, id) { S.sessions = S.sessions.filter(s => s.id !== id); }
 
+
+  /* ---------- nutrition (milestone 2) ----------
+     Input: text from the iPhone Shortcut, one Health sample per line:
+       gymhq-nutrition v1;days=8;exported=2026-12-03 21:15        (header, optional)
+       Dietary Energy;2026-12-03 08:15;450;kcal;Cal AI              (type;start;value;unit;source)
+     Stored: S.nutrition.days[date][source] = {kcal, protein, carbs, fat, n}; null = unknown (never 0 by default).
+     Marks: S.nutrition.complete[date] = true, kept apart from imported totals so re-imports never touch them. */
+  const MACROS = ['kcal', 'protein', 'carbs', 'fat'];
+  function nutType(t) {
+    t = String(t).toLowerCase().trim();
+    if (/energy|calor/.test(t)) return 'kcal';
+    if (/protein/.test(t)) return 'protein';
+    if (/carb/.test(t)) return 'carbs';
+    if (/fat/.test(t) && !/sat|mono|poly|trans/.test(t)) return 'fat';
+    return null;
+  }
+  // Locale-tolerant: "1,234.5", "1.234,5", "1 234", "12,5", "450"
+  function parseNum(v) {
+    let t = String(v).replace(/[\s\u00a0\u202f']/g, '').replace(/[^\d.,-]/g, '');
+    if (!t) return NaN;
+    const c = t.lastIndexOf(','), d = t.lastIndexOf('.');
+    if (c >= 0 && d >= 0) t = c > d ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
+    else if (c >= 0) t = /^-?\d{1,3}(,\d{3})+$/.test(t) ? t.replace(/,/g, '') : t.replace(',', '.');
+    return parseFloat(t);
+  }
+  function localDay(str) {
+    str = String(str).trim();
+    if (/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*(Z|[+-]\d{2}:?\d{2})$/.test(str)) { const d = new Date(str); if (!isNaN(d)) return today(d); }
+    const m = str.match(/(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
+  }
+  const addDays = (ymd, n) => { const [y, m, d] = ymd.split('-').map(Number); return today(new Date(y, m - 1, d + n, 12)); };
+  function parseNutrition(text, now = new Date()) {
+    const lines = String(text).split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    let head = null; const samples = []; let skipped = 0;
+    for (const l of lines) {
+      if (/^gymhq-nutrition/i.test(l)) { head = {}; for (const kv of l.split(';').slice(1)) { const i = kv.indexOf('='); if (i > 0) head[kv.slice(0, i).trim()] = kv.slice(i + 1).trim(); } continue; }
+      const f = l.split(';').map(x => x.trim());
+      const type = f.length >= 3 && nutType(f[0]), date = type && localDay(f[1]); let val = type ? parseNum(f[2]) : NaN;
+      if (!type || !date || !isFinite(val) || val < 0) { skipped++; continue; }
+      const unit = (f[3] || '').toLowerCase();
+      if (type === 'kcal' && /^kj|kilojoule/.test(unit)) val = val / 4.184;
+      samples.push({ type, date, val, source: f[4] || (head && head.source) || 'Apple Health' });
+    }
+    if (!head && !samples.length) return null; // not a nutrition file
+    // Period: the full days the Shortcut covered. "days=N" looked back N (rolling) days, so keep N-1 whole days ending on the export day.
+    let from, to;
+    if (head) {
+      to = localDay(head.exported || '') || today(now);
+      const n = Math.max(1, Math.round(parseNum(head.days || '8')) - 1);
+      from = addDays(to, -(n - 1));
+    } else if (samples.length) { const ds = samples.map(s => s.date).sort(); from = ds[0]; to = ds[ds.length - 1]; }
+    else return null;
+    const byDate = {}, sources = new Set(head && head.source ? [head.source] : []); let outside = 0;
+    for (const s of samples) {
+      if (s.date < from || s.date > to) { outside++; continue; }
+      sources.add(s.source);
+      const day = byDate[s.date] = byDate[s.date] || {};
+      const t = day[s.source] = day[s.source] || { kcal: null, protein: null, carbs: null, fat: null, n: 0 };
+      t[s.type] = Math.round(((t[s.type] || 0) + s.val) * 10) / 10; t.n++;
+    }
+    for (const day of Object.values(byDate)) for (const t of Object.values(day)) if (t.kcal != null) t.kcal = Math.round(t.kcal);
+    const dates = []; for (let d = from; d <= to; d = addDays(d, 1)) dates.push(d);
+    return { from, to, dates, byDate, sources: [...sources], count: samples.length - outside, skipped, outside, hasHeader: !!head };
+  }
+  function nut(S) { if (!S.nutrition || typeof S.nutrition !== 'object') S.nutrition = emptyNutrition(); for (const k of ['days', 'complete']) if (!S.nutrition[k]) S.nutrition[k] = {}; return S.nutrition; }
+  // Sum across sources; a value is known only if every source that day knows it.
+  function sumTotals(day) {
+    const list = Object.values(day || {}); if (!list.length) return null;
+    const o = {}; for (const k of MACROS) o[k] = list.every(t => t[k] != null) ? Math.round(list.reduce((a, t) => a + t[k], 0) * 10) / 10 : null;
+    return o;
+  }
+  const dayTotal = (S, date) => sumTotals(nut(S).days[date]);
+  function previewNutrition(S, p) {
+    const N = nut(S);
+    return p.dates.map(date => {
+      const cur = {}; for (const src of p.sources) if (N.days[date] && N.days[date][src]) cur[src] = N.days[date][src];
+      const prev = sumTotals(cur), next = sumTotals(p.byDate[date]);
+      const status = !prev && !next ? 'none' : !prev ? 'new' : !next ? 'cleared' : JSON.stringify(MACROS.map(k => prev[k])) === JSON.stringify(MACROS.map(k => next[k])) ? 'same' : 'updated';
+      return { date, prev, next, status, complete: !!N.complete[date] };
+    });
+  }
+  // Replace this import's sources for every date in its period. Workouts and "complete" marks are untouched.
+  function applyNutrition(S, p, now = new Date()) {
+    const N = nut(S);
+    for (const date of p.dates) {
+      const day = N.days[date] || {};
+      for (const src of p.sources) delete day[src];
+      Object.assign(day, p.byDate[date] || {});
+      if (Object.keys(day).length) N.days[date] = day; else delete N.days[date];
+    }
+    N.lastImport = { at: now.toISOString(), from: p.from, to: p.to, sources: p.sources, count: p.count };
+  }
+  function toggleComplete(S, date) { const c = nut(S).complete; if (c[date]) delete c[date]; else c[date] = true; return !!c[date]; }
+  // Average over days marked complete that have the value; unlogged/incomplete days are excluded, never counted as 0.
+  function nutritionAverage(S, to, days = 7) {
+    const res = { days, complete: 0 };
+    for (const k of MACROS) { let sum = 0, n = 0; for (let i = 0; i < days; i++) { const d = addDays(to, -i); if (!nut(S).complete[d]) continue; const t = dayTotal(S, d); if (t && t[k] != null) { sum += t[k]; n++; } } res[k] = n ? Math.round(sum / n) : null; res[k + 'N'] = n; }
+    for (let i = 0; i < days; i++) if (nut(S).complete[addDays(to, -i)]) res.complete++;
+    return res;
+  }
+
   /* ---------- backup / restore ---------- */
   function backup(S, now = new Date()) { return { app: 'Gym HQ', format: 'gym-hq-backup', version: VERSION, exportedAt: now.toISOString(), units: 'kg', data: clone(S) }; }
   function validate(d) {
     if (!d || typeof d !== 'object' || typeof d.exercises !== 'object' || !Array.isArray(d.routines) || !Array.isArray(d.sessions)) throw new Error('Not a Gym HQ backup');
     for (const s of d.sessions) if (!s.date || !Array.isArray(s.items)) throw new Error('Backup has a broken session');
+    nut(d); // older backups have no nutrition: start empty
     return d;
   }
-  // Returns {kind, data}; kind 'backup' replaces everything, 'liftlog' merges.
-  function parseImport(text) {
-    let j; try { j = JSON.parse(text); } catch (e) { throw new Error('File is not valid JSON'); }
+  // Returns {kind, data}; 'backup' replaces everything, 'liftlog' merges workouts, 'nutrition' replaces food totals for its dates.
+  function parseImport(text, now = new Date()) {
+    let j; try { j = JSON.parse(text); } catch (e) {
+      const p = parseNutrition(text, now); if (p) return { kind: 'nutrition', data: p };
+      throw new Error('Not a Gym HQ backup, Lift Log export or Gym HQ food data');
+    }
     if (j && j.format === 'gym-hq-backup') return { kind: 'backup', data: validate(Object.assign(empty(), j.data)) };
     if (isLiftLog(j)) return { kind: 'liftlog', data: j };
     throw new Error('Unrecognised file. Use a Gym HQ backup or a Lift Log export.');
@@ -203,13 +309,14 @@
 
   /* ---------- storage ---------- */
   function load(ls) {
-    try { const raw = ls.getItem(KEY); if (raw) return Object.assign(empty(), JSON.parse(raw)); } catch (e) { }
+    try { const raw = ls.getItem(KEY); if (raw) { const S = Object.assign(empty(), JSON.parse(raw)); nut(S); return S; } } catch (e) { }
     return empty();
   }
   function save(ls, S) { S.savedAt = new Date().toISOString(); ls.setItem(KEY, JSON.stringify(S)); }
 
   const api = { KEY, LOADS, today, rid, clone, num, fmtW, empty, guessLoad, fmtLoad, fmtSet, unitNote, cfg, target, isLiftLog, fromLiftLog, classify, mergeLiftLog,
     lastFor, historyFor, lastDoneRoutine, nextRoutine, e1, bestSet, start, item, addExercise, setValue, bump, toggleDone, repeatSet, addSet, removeSet, removeExercise,
-    doneCount, finish, discard, deleteSession, backup, validate, parseImport, load, save };
+    doneCount, finish, discard, deleteSession, backup, validate, parseImport, load, save,
+    parseNum, localDay, addDays, parseNutrition, dayTotal, previewNutrition, applyNutrition, toggleComplete, nutritionAverage };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GymCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

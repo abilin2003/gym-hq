@@ -97,3 +97,16 @@ select{width:100%;min-height:52px;background:var(--surface2);border:0;border-rad
 dialog{background:var(--surface);color:var(--ink);border:0;border-radius:16px;padding:20px;width:min(92vw,420px)}
 dialog::backdrop{background:#000a}
 dialog .row{margin-top:16px}
+
+/* food */
+.foodn{font-size:40px;font-weight:700;line-height:1.1}
+.food7{padding:12px 14px}
+.fd{display:grid;grid-template-columns:52px 76px 52px 1fr 44px;gap:6px;align-items:center;min-height:46px;border-top:1px solid var(--line);font-size:16px}
+.food7 .fd:first-of-type{margin-top:6px}
+.fdw{overflow:hidden;white-space:nowrap}
+.ck{width:44px;height:40px;border-radius:10px;background:var(--surface2);color:var(--muted);font-size:20px}
+.ck.on{background:var(--accent);color:var(--accent-ink)}
+.fp{display:grid;grid-template-columns:52px 1fr 1fr 1fr 1fr;gap:4px;padding:6px 0;border-top:1px solid var(--line);font-size:16px}
+.fp.sub{border-top:0;font-size:13px}
+.fps{grid-column:2/-1;color:var(--accent);font-size:13px;margin-top:-2px}
+.fps.muted{color:var(--muted)}

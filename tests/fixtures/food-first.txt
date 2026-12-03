@@ -1,0 +1,15 @@
+gymhq-nutrition v1;days=8;exported=2026-12-10 21:00
+Dietary Energy;2026-12-03 22:00;300;kcal;Cal AI
+Dietary Energy;2026-12-04 08:00;500;kcal;Cal AI
+Dietary Energy;2026-12-04 13:00;2092;kJ;Cal AI
+Protein;2026-12-04 08:00;30;g;Cal AI
+Protein;2026-12-04 13:00;40;g;Cal AI
+Carbohydrates;2026-12-04 13:00;50;g;Cal AI
+Total Fat;2026-12-04 13:00;20;g;Cal AI
+Dietary Energy;2026-12-05 08:00;1,250;kcal;Cal AI
+Dietary Energy;2026-12-05 19:00;600;kcal;Cal AI
+Protein;2026-12-05 19:00;12,5;g;Cal AI
+Dietary Energy;2026-12-07 12:00;2000;kcal;Cal AI
+Dietary Energy;2026-12-09 12:00;1800;kcal;Cal AI
+Protein;2026-12-09 12:00;150;g;Cal AI
+Dietary Energy;2026-12-10 09:00;700;kcal;Cal AI
