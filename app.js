@@ -60,7 +60,7 @@ function viewToday() {
   const nx = C.nextRoutine(S);
   const ld = C.lastDoneRoutine(S, nx.id);
   h += `<div class="card"><p class="sub">Next up</p><h2 style="font-size:34px;margin:2px 0">${esc(nx.name)}</h2>
-    <p class="sub">${nx.ex.length} exercises · last ${nx.name} ${ld ? ago(ld) : 'never'}</p>
+    <p class="sub">${plural(nx.ex.length, 'exercise')} · last ${nx.name} ${ld ? ago(ld) : 'never'}</p>
     <button class="btn primary big" data-act="start" data-id="${nx.id}" style="margin-top:12px">Start ${esc(nx.name)}</button></div>
     <h3>Plans changed? Pick another</h3><div class="pick">${S.routines.map(r => routineBtn(r, r.id === nx.id)).join('')}</div>`;
   return h + lastSessionCard();
