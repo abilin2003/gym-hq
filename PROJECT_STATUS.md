@@ -28,7 +28,7 @@ In the browser's localStorage under key `gymhq.v1`, **on that device, for that e
 - Smith machine starts as "bar not confirmed" — the app asks you once rather than guessing.
 
 ## Known gaps
-- The UI hasn't been clicked through in a real browser yet. Logic tests pass and a Node smoke test renders every screen.
+- Click-tested on the live site at phone size (start, ±weight, log, repeat, reload-resume, finish, Progress, "last time" next session) with throwaway test data.
 - Not yet confirmed on the real iPhone (Home Screen install, offline, lock/resume).
 
 ## Next milestone
