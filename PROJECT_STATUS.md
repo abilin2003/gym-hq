@@ -1,6 +1,6 @@
 # Gym HQ — project status
 
-_Last updated: 2026-12-03 · v1 milestone 1 of 3 (workout tracking)_
+_Last updated: 2026-12-03 · v1 milestone 1 of 3 (workout tracking) · hosted_
 
 ## What works
 - **Today**: suggests the routine (Push / Pull / Legs) you haven't trained for the longest; shows "Resume workout" if one is unfinished; tap any routine to switch.
@@ -13,10 +13,13 @@ _Last updated: 2026-12-03 · v1 milestone 1 of 3 (workout tracking)_
 ## How to run
 - Tests: `node --test tests/`
 - On your PC: in this folder run `python -m http.server 8080`, open <http://localhost:8080>.
-- On your iPhone (same Wi-Fi): run `python -m http.server 8080 --bind 0.0.0.0`, allow Python through the Windows firewall, find the PC's IPv4 with `ipconfig`, open `http://<that-IP>:8080` in Safari → Share → **Add to Home Screen** → open from the icon → Import Lift Log export (AirDrop/iCloud the .json to the phone first).
+- **Live app (use this on the iPhone): <https://abilin2003.github.io/gym-hq/>**. Open in Safari → Share → **Add to Home Screen** → open from the icon → import the Lift Log export (or restore a backup). Works offline after the first open.
+- Code: <https://github.com/abilin2003/gym-hq> (public; `reference/` and backups are git-ignored, never pushed).
+- To publish a change: `git add -A`, `git commit -m "..."`, `git push`. The site updates in ~1 min; the phone picks it up on the second open (offline cache refreshes in the background).
+- LAN testing still works: `python -m http.server 8080 --bind 0.0.0.0`, then `http://<PC IPv4>:8080` (separate data store from the live app).
 
 ## Where records live
-In the browser's localStorage under key `gymhq.v1`, **on that device, for that exact address**. The Home Screen app and a Safari tab keep separate copies, and a different IP/port is a different (empty) store. Export a backup weekly (Progress → Backup) and keep it in iCloud Drive/Files; restore replaces data (previous data kept once under `gymhq.beforeRestore`).
+In the browser's localStorage under key `gymhq.v1`, **on that device, for that exact address** (the live app's data is separate from any LAN-test copy; move data with Export → Restore). The Home Screen app and a Safari tab keep separate copies, and a different IP/port is a different (empty) store. Export a backup weekly (Progress → Backup) and keep it in iCloud Drive/Files; restore replaces data (previous data kept once under `gymhq.beforeRestore`).
 
 ## Key decisions
 - Plain HTML/CSS/JS, no build step, no accounts, no paid services. `core.js` = logic (tested in Node), `app.js` = UI.
@@ -26,9 +29,8 @@ In the browser's localStorage under key `gymhq.v1`, **on that device, for that e
 
 ## Known gaps
 - The UI hasn't been clicked through in a real browser yet. Logic tests pass and a Node smoke test renders every screen.
-- No offline mode yet (would need HTTPS hosting + service worker).
-- The LAN address is only for testing: if your PC's IP changes, the phone sees an empty store (export first).
+- Not yet confirmed on the real iPhone (Home Screen install, offline, lock/resume).
 
 ## Next milestone
-1. Host the app files (not `reference/`) on a free HTTPS static host (e.g. GitHub Pages) so the phone has one stable address, and add offline caching.
-2. Then feature 2: Cal AI nutrition data via Apple Health. Feature 3: PT agent.
+1. Done: hosted free on GitHub Pages with offline caching (`sw.js`).
+2. Next: feature 2: Cal AI nutrition data via Apple Health. Feature 3: PT agent.

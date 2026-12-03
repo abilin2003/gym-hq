@@ -1,7 +1,7 @@
 /* Offline support: serve the app from cache (works with no signal at the gym),
    refresh the cache in the background so updates arrive on the next open.
    Workout records are NOT here — they live in localStorage. */
-const CACHE = 'gymhq-v1';
+const CACHE = 'gymhq-v2';
 const FILES = ['./', 'index.html', 'style.css', 'core.js', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

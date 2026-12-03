@@ -6,6 +6,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const fmtDate = d => { const [y, m, dd] = d.split('-').map(Number); return `${dd} ${MON[m - 1]}${y !== new Date().getFullYear() ? ' ' + y : ''}`; };
 const ago = d => { const n = Math.round((new Date(C.today() + 'T12:00') - new Date(d + 'T12:00')) / 864e5); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n < 14 ? n + ' days ago' : fmtDate(d); };
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const exName = id => (S.exercises[id] || { name: 'Unknown exercise' }).name;
 
 let S = C.load(localStorage);
@@ -66,7 +67,7 @@ function viewToday() {
 }
 function lastSessionCard() {
   const s = S.sessions[S.sessions.length - 1]; if (!s) return '';
-  return `<h3>Last session</h3><button class="li" data-act="gosession" data-id="${s.id}"><span class="t"><b>${esc(s.routine)}</b> · ${fmtDate(s.date)}<br><span class="sub">${s.items.length} exercises · ${s.items.reduce((a, i) => a + i.sets.length, 0)} sets</span></span><span class="chev">›</span></button>`;
+  return `<h3>Last session</h3><button class="li" data-act="gosession" data-id="${s.id}"><span class="t"><b>${esc(s.routine)}</b> · ${fmtDate(s.date)}<br><span class="sub">${plural(s.items.length, 'exercise')} · ${plural(s.items.reduce((a, i) => a + i.sets.length, 0), 'set')}</span></span><span class="chev">›</span></button>`;
 }
 
 function viewTrain() {
@@ -102,11 +103,11 @@ function exCard(it) {
   h += last ? `<div class="last">Last time · ${fmtDate(last.date)} (${esc(last.routine)})<br><b>${esc(last.sets.map(s => C.fmtSet(ex, s)).join('  ·  '))}</b>${last.note ? `<div class="note">“${esc(last.note)}”</div>` : ''}</div>`
     : `<div class="last">No previous sets for this exercise.</div>`;
   h += `<p class="why">${esc(t.why)}</p>`;
-  h += `<div class="sethd"><span>#</span><span>Last</span><span style="text-align:center">${esc(C.unitNote(ex))}</span><span style="text-align:center">reps</span><span></span></div>`;
+  h += `<div class="sethd"><span>${esc(C.unitNote(ex))}</span><span>reps</span><span></span></div>`;
   h += it.sets.map((s, i) => {
     const p = last && last.sets[i];
     return `<div class="set${s.done ? ' on' : ''}" data-ex="${it.exId}" data-i="${i}">
-      <span class="n">${i + 1}</span><span class="prev">${p ? esc(C.fmtLoad(ex, p.w)) + '<br>× ' + p.r : '—'}</span>
+      <span class="meta"><span class="n">Set ${i + 1}</span><span class="prev">${p ? 'Last ' + esc(C.fmtSet(ex, p)) : 'No previous set'}</span></span>
       <div class="stp"><button data-act="bump" data-f="w" data-d="-1" aria-label="Less weight">−</button><input data-f="w" inputmode="decimal" value="${C.fmtW(s.w)}" aria-label="Set ${i + 1} weight"><button data-act="bump" data-f="w" data-d="1" aria-label="More weight">+</button></div>
       <div class="stp"><button data-act="bump" data-f="r" data-d="-1" aria-label="Fewer reps">−</button><input data-f="r" inputmode="numeric" value="${s.r}" aria-label="Set ${i + 1} reps"><button data-act="bump" data-f="r" data-d="1" aria-label="More reps">+</button></div>
       <button class="tick" data-act="tick" aria-label="${s.done ? 'Undo set ' + (i + 1) : 'Log set ' + (i + 1)}" aria-pressed="${s.done}">✓</button></div>`;
@@ -127,7 +128,7 @@ function viewProgress() {
     h += `<p class="sub">${S.sessions.length} sessions · ${S.sessions.filter(s => s.date >= d30).length} in the last 30 days</p>`;
     h += S.sessions.slice().reverse().map(s => {
       const o = openSession === s.id;
-      let x = `<button class="li" data-act="session" data-id="${s.id}" aria-expanded="${o}" style="${o ? 'border-radius:12px 12px 0 0;margin-bottom:0' : ''}"><span class="t"><b>${esc(s.routine)}</b> · ${fmtDate(s.date)}<br><span class="sub">${s.items.length} exercises · ${s.items.reduce((a, i) => a + i.sets.length, 0)} sets${s.source === 'lift-log' ? ' · from Lift Log' : ''}</span></span><span class="chev">${o ? '▾' : '›'}</span></button>`;
+      let x = `<button class="li" data-act="session" data-id="${s.id}" aria-expanded="${o}" style="${o ? 'border-radius:12px 12px 0 0;margin-bottom:0' : ''}"><span class="t"><b>${esc(s.routine)}</b> · ${fmtDate(s.date)}<br><span class="sub">${plural(s.items.length, 'exercise')} · ${plural(s.items.reduce((a, i) => a + i.sets.length, 0), 'set')}${s.source === 'lift-log' ? ' · from Lift Log' : ''}</span></span><span class="chev">${o ? '▾' : '›'}</span></button>`;
       if (o) x += `<div class="det">${s.items.map(i => { const ex = S.exercises[i.exId]; return `<div class="r" data-act="exsheet" data-id="${i.exId}" role="button"><span>${esc(exName(i.exId))}${i.note ? `<div class="note">“${esc(i.note)}”</div>` : ''}</span><span class="num">${i.sets.map(st => esc(C.fmtSet(ex, st))).join('<br>')}</span></div>`; }).join('')}
         <div class="r"><button class="btn small ghost danger" data-act="delsession" data-id="${s.id}">Delete session</button></div></div>`;
       return x;
